@@ -24,6 +24,10 @@ _Avoid_: JSON reply, command
 **Command**:
 An Incoming Message whose text starts with `/name` (optionally `/name@BotName`) followed by arguments. Only registered names are handled; the registry is `cmds` in `src/handler/text/cmd/index.ts`, one file per Command in that folder.
 
+**Calculation**:
+An Incoming Message whose text is a JavaScript arithmetic expression (a bare number such as `0x1F` counts) that evaluates to a number or BigInt; the reply is its result. Text that fails to evaluate, or evaluates to anything else, is not a Calculation.
+_Avoid_: calc, math, eval
+
 ## Relationships
 
 - An **Update** contains at most one **Incoming Message**

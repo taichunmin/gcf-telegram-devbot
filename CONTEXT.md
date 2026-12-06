@@ -15,7 +15,7 @@ The JSON object Telegram POSTs to the webhook (Telegram's own term).
 The message taken from an Update's `edited_message` or `message` field; other Update kinds have none.
 
 **Echo Reply**:
-A reply whose text is the whole Update serialized as JSON, sent back to the Incoming Message's chat.
+A reply whose text is the whole Update serialized as JSON in a collapsed (expandable blockquote) code block, sent back to the Incoming Message's chat.
 
 **Custom Reply**:
 A reply built from an Incoming Message whose text parses as JSON5 into an object with a `text` field; that object is used as the `sendMessage` parameters.

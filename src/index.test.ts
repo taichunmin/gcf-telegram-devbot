@@ -20,6 +20,10 @@ function telegramErr (errorCode: number, description: string): Response {
 }
 
 // node-telegram-bot-api sends urlencoded fields; structured fields are JSON strings
+function echoReply (body: unknown): Record<string, string> {
+  return { text: ['**>```json', JSON.stringify(body, null, 2), '```||'].join('\n'), parse_mode: 'MarkdownV2' }
+}
+
 function sentRequests (fetchMock: ReturnType<typeof vi.fn>): Array<{ url: string, body: Record<string, string> }> {
   return fetchMock.mock.calls.map(([url, init]: any[]) => ({
     url: String(url),
@@ -57,7 +61,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
+      body: { chat_id: '42', ...echoReply(body), reply_parameters: replyTo10 },
     }])
     expect(res.status).toHaveBeenCalledWith(200)
     expect(res.send).toHaveBeenCalledWith('OK')
@@ -69,7 +73,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
+      body: { chat_id: '42', ...echoReply(body), reply_parameters: replyTo10 },
     }])
     expect(res.status).toHaveBeenCalledWith(200)
   })
@@ -97,7 +101,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
+      body: { chat_id: '42', ...echoReply(body), reply_parameters: replyTo10 },
     }])
   })
 
@@ -107,7 +111,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '-100123', text: JSON.stringify(body) },
+      body: { chat_id: '-100123', ...echoReply(body) },
     }])
   })
 
@@ -162,7 +166,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
+      body: { chat_id: '42', ...echoReply(body), reply_parameters: replyTo10 },
     }])
   })
 
@@ -195,7 +199,7 @@ describe('main', () => {
     await main(req, res)
     expect(res.status).toHaveBeenCalledWith(400)
     const [{ err }] = errorSpy.mock.calls[0] as any
-    expect(err.data).toEqual({ replyMessage: { params: JSON.stringify(body) } })
+    expect(err.data).toEqual({ replyMessage: { params: echoReply(body) } })
   })
 
   test('responds 500 when the request to Telegram fails', async () => {

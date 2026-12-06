@@ -1,67 +1,61 @@
 import type { HttpFunction } from '@google-cloud/functions-framework'
-import JSON5 from 'json5'
+import { echoReplyHandler } from 'gcf-telegram-devbot/handler/echoReply'
+import { textMessageHandler } from 'gcf-telegram-devbot/handler/text'
+import { type ComposedMiddleware, middlewareCompose } from 'gcf-telegram-devbot/helper'
+import { logger } from 'gcf-telegram-devbot/logger'
+import { HttpError, type AnyUpdate, type Context } from 'gcf-telegram-devbot/types'
 import * as _ from 'lodash-es'
-import { Api, TelegramApiError, type Message, type SendMessageParams, type Update } from 'node-telegram-bot-api'
-import { logger } from './logger'
+import { Api, TelegramApiError, type SendMessageParams } from 'node-telegram-bot-api'
 
-class HttpError extends Error {
-  constructor (readonly status: number, message: string) {
-    super(message)
-    this.name = 'HttpError'
-  }
-}
-
-function getStatus (err: any): number {
-  if (err instanceof TelegramApiError) return err.errorCode
-  return err?.status ?? 500
-}
+const handlers: ComposedMiddleware<Context> = middlewareCompose([
+  textMessageHandler,
+  echoReplyHandler, // must be the last handler
+])
 
 export const main: HttpFunction = async (req, res) => {
-  try {
-    logger.info({ body: req.body }, 'webhook update')
+  const ctx: Context = {
+    req,
+    res,
+    replyMessage: async params => {
+      try {
+        if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
 
+        const normalized = _.isString(params) ? { text: params } : params
+        const chatId = normalized.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
+        if (_.isNil(chatId)) {
+          logger.warn({ untrusted: { params } }, 'chatId not found, skip replyMessage')
+          return
+        }
+        return await ctx.api.sendMessage({ ...normalized, chat_id: chatId } as SendMessageParams)
+      } catch (err) {
+        _.set(err, 'data.replyMessage', { params })
+        throw err
+      }
+    },
+  }
+  try {
     // Bot Token is carried in the webhook URL path
     const token = req.path.substring(1)
-    if (!/^[a-zA-Z0-9:-]+$/.test(token)) throw new HttpError(401, 'wrong bot token')
+    if (!/^\d+:[a-zA-Z0-9_-]+$/.test(token)) throw new HttpError(401, 'wrong bot token')
+    logger.info({ untrusted: ctx }, `Received webhook update, botId = ${token.replace(/:.*/, '')}`)
 
-    const update: Update | undefined = req.body
+    // init api client
+    ctx.api = new Api(token, { maxRetries: 0 })
 
     // Incoming Message: https://core.telegram.org/bots/api#update
-    let message: Message | undefined
-    for (const k of ['edited_message', 'message'] as const) {
-      if (_.hasIn(update, k)) {
-        message = _.get(update, k) as Message | undefined
-        break
-      }
-    }
+    const update: AnyUpdate | undefined = req.body
+    ctx.message = update?.edited_message ?? update?.message
 
-    // Custom Reply: https://core.telegram.org/bots/api#message
-    let response: Record<string, unknown> | string | undefined
-    if (_.hasIn(message, 'text')) {
-      try {
-        const tmp = JSON5.parse(message!.text!)
-        if (_.hasIn(tmp, 'text')) response = tmp
-      } catch (err) {
-        logger.info({ err }, 'text is not JSON5')
-      }
-    }
-
-    // Echo Reply
-    response ??= JSON.stringify(req.body)
-
-    const chatId = message?.migrate_to_chat_id ?? message?.chat?.id
-    if (!_.isNil(chatId)) {
-      const api = new Api(token, { maxRetries: 0 })
-      const params = _.isPlainObject(response)
-        ? { chat_id: chatId, ...(response as object) }
-        : { chat_id: chatId, text: response }
-      const data = await api.sendMessage(params as SendMessageParams)
-      logger.info({ result: data }, 'sendMessage')
-    }
+    await handlers(ctx)
 
     res.status(200).send('OK')
   } catch (err) {
     logger.error({ err }, err.message)
     res.status(getStatus(err)).send(err.message)
   }
+}
+
+function getStatus (err: any): number {
+  if (err instanceof TelegramApiError) return err.errorCode
+  return err?.status ?? 500
 }

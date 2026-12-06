@@ -26,6 +26,8 @@ _Avoid_: JSON reply, command
 - An **Update** contains at most one **Incoming Message**
 - Each **Incoming Message** produces exactly one reply: a **Custom Reply** if its text qualifies, otherwise an **Echo Reply**
 - An **Update** without an **Incoming Message** produces no reply
+- If Telegram rejects a **Custom Reply**, the error message is sent back instead
+- An **Incoming Message** whose chat id cannot be found produces no reply; the webhook still responds 200 so Telegram does not resend
 
 ## Flagged ambiguities
 

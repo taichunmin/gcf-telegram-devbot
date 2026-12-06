@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { main } from './index'
+import { logger } from './logger'
 
-const TOKEN = '123456:ABC-def'
+const TOKEN = '123456:ABC_def-123'
 
 function createReqRes (body: unknown, path = `/${TOKEN}`): { req: any, res: any } {
   const res: any = {}
@@ -130,5 +131,65 @@ describe('main', () => {
     await main(req, res)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(res.status).toHaveBeenCalledWith(502)
+  })
+
+  test('sends a Custom Reply to its own chat_id when given', async () => {
+    const text = "{ text: 'hi', chat_id: -100999 }"
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
+    await main(req, res)
+    expect(sentRequests(fetchMock)).toEqual([{
+      url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
+      body: { chat_id: '-100999', text: 'hi' },
+    }])
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  test('sends an Echo Reply for a message without text', async () => {
+    const body = { update_id: 1, message: { message_id: 10, chat, sticker: { file_id: 'x' } } }
+    const { req, res } = createReqRes(body)
+    await main(req, res)
+    expect(sentRequests(fetchMock)).toEqual([{
+      url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
+      body: { chat_id: '42', text: JSON.stringify(body) },
+    }])
+  })
+
+  test('responds 200 without replying when the Incoming Message has no chat', async () => {
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, text: 'hello' } })
+    await main(req, res)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.send).toHaveBeenCalledWith('OK')
+  })
+
+  test('sends the error message when Telegram rejects a Custom Reply', async () => {
+    fetchMock
+      .mockImplementationOnce(async () => telegramErr(400, 'Bad Request: message text is empty'))
+      .mockImplementationOnce(async () => telegramOk())
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: "{ text: '' }" } })
+    await main(req, res)
+    expect(sentRequests(fetchMock)[1]).toEqual({
+      url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
+      body: { chat_id: '42', text: 'Custom Reply failed: 400: Bad Request: message text is empty' },
+    })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  test('attaches the replyMessage params to the error', async () => {
+    const errorSpy = vi.spyOn(logger, 'error')
+    fetchMock.mockImplementation(async () => telegramErr(400, 'Bad Request: message is too long'))
+    const body = { update_id: 1, message: { message_id: 10, chat, text: 'hello' } }
+    const { req, res } = createReqRes(body)
+    await main(req, res)
+    expect(res.status).toHaveBeenCalledWith(400)
+    const [{ err }] = errorSpy.mock.calls[0] as any
+    expect(err.data).toEqual({ replyMessage: { params: JSON.stringify(body) } })
+  })
+
+  test('responds 500 when the request to Telegram fails', async () => {
+    fetchMock.mockImplementation(async () => { throw new TypeError('fetch failed') })
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: 'hello' } })
+    await main(req, res)
+    expect(res.status).toHaveBeenCalledWith(500)
   })
 })

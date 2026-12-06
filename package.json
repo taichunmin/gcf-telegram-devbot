@@ -1,23 +1,40 @@
 {
-  "name": "telegram-devbot",
-  "version": "1.0.0",
-  "main": "index.js",
-  "repository": "git@github.com:taichunmin/telegram-devbot.git",
+  "name": "gcf-telegram-devbot",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "repository": "git@github.com:taichunmin/gcf-telegram-devbot.git",
   "author": "taichunmin <taichunmin@gmail.com>",
   "license": "MIT",
-  "devDependencies": {
-    "eslint": "^8.56.0",
-    "eslint-config-standard": "^17.1.0",
-    "eslint-plugin-import": "^2.29.1",
-    "eslint-plugin-n": "^16.6.2",
-    "eslint-plugin-node": "^11.1.0",
-    "eslint-plugin-promise": "^6.1.1",
-    "eslint-plugin-standard": "^4.1.0"
+  "scripts": {
+    "build": "tsdown",
+    "deploy": "gcloud run deploy gcf-telegram-devbot --source=dist --function=main --base-image=nodejs26 --region=us-central1 --max-instances=1 --cpu=1 --memory=128Mi --concurrency=80 --timeout=60s --service-account=gcf-telegram-devbot@taichunmin.iam.gserviceaccount.com --set-env-vars=GITHUB_SHA=${GITHUB_SHA:-local}",
+    "lint": "yarn lint:ci --fix",
+    "lint:ci": "eslint",
+    "localhost-run": "autossh -M 0 -o ServerAliveInterval=60 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -R 80:localhost:3000 nokey@localhost.run",
+    "start": "yarn build && functions-framework --source=dist --target=main --signature-type=http --port=3000",
+    "test": "vitest -r ./src",
+    "test:ci": "yarn test --run --coverage",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "axios": "^1.6.7",
-    "http-errors": "^2.0.0",
     "json5": "^2.2.3",
-    "lodash": "^4.17.21"
+    "lodash-es": "^4.18.1",
+    "node-telegram-bot-api": "^2.5.0"
+  },
+  "devDependencies": {
+    "@google-cloud/functions-framework": "^5.0.5",
+    "@tsconfig/node-lts": "^26.0.1",
+    "@types/lodash-es": "^4.17.12",
+    "@types/node": "^26",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10",
+    "neostandard": "^0.14.1",
+    "tsdown": "^0.23.8",
+    "typescript": "^6",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

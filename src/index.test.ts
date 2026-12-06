@@ -34,7 +34,6 @@ describe('main', () => {
   beforeEach(() => {
     fetchMock = vi.fn(async () => telegramOk())
     vi.stubGlobal('fetch', fetchMock)
-    vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
   afterEach(() => {

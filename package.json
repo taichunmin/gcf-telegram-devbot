@@ -8,19 +8,20 @@
   "license": "MIT",
   "scripts": {
     "build": "tsdown",
-    "deploy": "gcloud run deploy gcf-telegram-devbot --source=dist --function=main --base-image=nodejs26 --region=us-central1 --max-instances=1 --cpu=1 --memory=128Mi --concurrency=80 --timeout=60s --service-account=gcf-telegram-devbot@taichunmin.iam.gserviceaccount.com --set-env-vars=GITHUB_SHA=${GITHUB_SHA:-local}",
+    "deploy": "gcloud run deploy gcf-telegram-devbot --source=dist --function=main --base-image=nodejs26 --region=us-central1 --max-instances=1 --cpu=1 --memory=128Mi --concurrency=80 --timeout=60s --service-account=gcf-telegram-devbot@taichunmin.iam.gserviceaccount.com --set-env-vars=NODE_OPTIONS=--enable-source-maps,GITHUB_SHA=${GITHUB_SHA:-local}",
     "lint": "yarn lint:ci --fix",
     "lint:ci": "eslint",
     "localhost-run": "autossh -M 0 -o ServerAliveInterval=60 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -R 80:localhost:3000 nokey@localhost.run",
-    "start": "yarn build && functions-framework --source=dist --target=main --signature-type=http --port=3000",
-    "test": "vitest -r ./src",
+    "start": "yarn build && NODE_OPTIONS=--enable-source-maps functions-framework --source=dist --target=main --signature-type=http --port=3000",
+    "test": "vitest",
     "test:ci": "yarn test --run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "json5": "^2.2.3",
     "lodash-es": "^4.18.1",
-    "node-telegram-bot-api": "^2.5.0"
+    "node-telegram-bot-api": "^2.5.0",
+    "pino": "^10.4.0"
   },
   "devDependencies": {
     "@google-cloud/functions-framework": "^5.0.5",
@@ -33,6 +34,7 @@
     "eslint": "^10",
     "neostandard": "^0.14.1",
     "tsdown": "^0.23.8",
+    "tsx": "^4.23.15",
     "typescript": "^6",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

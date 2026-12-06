@@ -2,7 +2,7 @@ import type { HttpFunction } from '@google-cloud/functions-framework'
 import JSON5 from 'json5'
 import * as _ from 'lodash-es'
 import { Api, TelegramApiError, type Message, type SendMessageParams, type Update } from 'node-telegram-bot-api'
-import { errToJson } from './errToJson'
+import { logger } from './logger'
 
 class HttpError extends Error {
   constructor (readonly status: number, message: string) {
@@ -18,7 +18,7 @@ function getStatus (err: any): number {
 
 export const main: HttpFunction = async (req, res) => {
   try {
-    console.log('req.body =', JSON.stringify(req.body))
+    logger.info({ body: req.body }, 'webhook update')
 
     // Bot Token is carried in the webhook URL path
     const token = req.path.substring(1)
@@ -42,7 +42,7 @@ export const main: HttpFunction = async (req, res) => {
         const tmp = JSON5.parse(message!.text!)
         if (_.hasIn(tmp, 'text')) response = tmp
       } catch (err) {
-        console.log(errToJson(err))
+        logger.info({ err }, 'text is not JSON5')
       }
     }
 
@@ -56,12 +56,12 @@ export const main: HttpFunction = async (req, res) => {
         ? { chat_id: chatId, ...(response as object) }
         : { chat_id: chatId, text: response }
       const data = await api.sendMessage(params as SendMessageParams)
-      console.log('sendMessage =', JSON.stringify(data))
+      logger.info({ result: data }, 'sendMessage')
     }
 
     res.status(200).send('OK')
   } catch (err) {
-    console.log(errToJson(err))
+    logger.error({ err }, err.message)
     res.status(getStatus(err)).send(err.message)
   }
 }

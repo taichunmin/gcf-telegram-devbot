@@ -26,7 +26,12 @@ export const main: HttpFunction = async (req, res) => {
           logger.warn({ untrusted: { params } }, 'chatId not found, skip replyMessage')
           return
         }
-        return await ctx.api.sendMessage({ ...normalized, chat_id: chatId } as SendMessageParams)
+        // Quote the Incoming Message by default, unless the reply goes to another chat
+        const messageId = ctx.message?.message_id
+        const replyParameters = (!_.isNil(messageId) && chatId === ctx.message?.chat?.id)
+          ? { message_id: messageId, allow_sending_without_reply: true }
+          : undefined
+        return await ctx.api.sendMessage({ reply_parameters: replyParameters, ...normalized, chat_id: chatId } as SendMessageParams)
       } catch (err) {
         _.set(err, 'data.replyMessage', { params })
         throw err

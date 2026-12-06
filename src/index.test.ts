@@ -28,6 +28,7 @@ function sentRequests (fetchMock: ReturnType<typeof vi.fn>): Array<{ url: string
 }
 
 const chat = { id: 42, type: 'private' }
+const replyTo10 = JSON.stringify({ message_id: 10, allow_sending_without_reply: true })
 
 describe('main', () => {
   let fetchMock: ReturnType<typeof vi.fn>
@@ -56,7 +57,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body) },
+      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
     }])
     expect(res.status).toHaveBeenCalledWith(200)
     expect(res.send).toHaveBeenCalledWith('OK')
@@ -68,7 +69,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body) },
+      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
     }])
     expect(res.status).toHaveBeenCalledWith(200)
   })
@@ -81,6 +82,7 @@ describe('main', () => {
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
       body: {
         chat_id: '42',
+        reply_parameters: replyTo10,
         text: '*bold*',
         parse_mode: 'MarkdownV2',
         reply_markup: JSON.stringify({ inline_keyboard: [[{ text: 'A', callback_data: 'a' }]] }),
@@ -95,7 +97,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body) },
+      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
     }])
   })
 
@@ -144,13 +146,23 @@ describe('main', () => {
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
+  test('keeps the reply_parameters given by a Custom Reply', async () => {
+    const text = "{ text: 'hi', reply_parameters: { message_id: 7 } }"
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
+    await main(req, res)
+    expect(sentRequests(fetchMock)).toEqual([{
+      url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
+      body: { chat_id: '42', text: 'hi', reply_parameters: JSON.stringify({ message_id: 7 }) },
+    }])
+  })
+
   test('sends an Echo Reply for a message without text', async () => {
     const body = { update_id: 1, message: { message_id: 10, chat, sticker: { file_id: 'x' } } }
     const { req, res } = createReqRes(body)
     await main(req, res)
     expect(sentRequests(fetchMock)).toEqual([{
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: JSON.stringify(body) },
+      body: { chat_id: '42', text: JSON.stringify(body), reply_parameters: replyTo10 },
     }])
   })
 
@@ -170,7 +182,7 @@ describe('main', () => {
     await main(req, res)
     expect(sentRequests(fetchMock)[1]).toEqual({
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
-      body: { chat_id: '42', text: 'Custom Reply failed: 400: Bad Request: message text is empty' },
+      body: { chat_id: '42', text: 'Custom Reply failed: 400: Bad Request: message text is empty', reply_parameters: replyTo10 },
     })
     expect(res.status).toHaveBeenCalledWith(200)
   })

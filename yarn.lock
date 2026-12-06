@@ -1876,6 +1876,11 @@ normalize-package-data@^6.0.0:
     semver "^7.3.5"
     validate-npm-package-license "^3.0.4"
 
+nstr@^0.1.3:
+  version "0.1.3"
+  resolved "https://registry.yarnpkg.com/nstr/-/nstr-0.1.3.tgz#0634abe24ebff17c57621f5241940e3ed637f98a"
+  integrity sha512-8JEagITWMjggz2Ofmgkax8tFR5xRQ2Q4AB6jj0JvmhHB5Myd9AHn1H05k6bXyMyOWXFkFBjqvpAudQMaPaFQow==
+
 object-inspect@^1.13.3, object-inspect@^1.13.4:
   version "1.14.0"
   resolved "https://registry.yarnpkg.com/object-inspect/-/object-inspect-1.14.0.tgz#8d373f7293f9d0ba656de41bdb7a55992255af46"

@@ -21,10 +21,13 @@ A reply whose text is the whole Update serialized as JSON, sent back to the Inco
 A reply built from an Incoming Message whose text parses as JSON5 into an object with a `text` field; that object is used as the `sendMessage` parameters.
 _Avoid_: JSON reply, command
 
+**Command**:
+An Incoming Message whose text starts with `/name` (optionally `/name@BotName`) followed by arguments. Only registered names are handled; the registry is `cmds` in `src/handler/text/cmd/index.ts`, one file per Command in that folder.
+
 ## Relationships
 
 - An **Update** contains at most one **Incoming Message**
-- Each **Incoming Message** produces exactly one reply: a **Custom Reply** if its text qualifies, otherwise an **Echo Reply**
+- Each **Incoming Message** produces exactly one reply: the first handler that accepts it replies, and the rest are skipped; the **Echo Reply** is the fallback. Handler order is the `middlewareCompose` list in `src/index.ts`, then in `src/handler/text/index.ts`
 - An **Update** without an **Incoming Message** produces no reply
 - If Telegram rejects a **Custom Reply**, the error message is sent back instead
 - An **Incoming Message** whose chat id cannot be found produces no reply; the webhook still responds 200 so Telegram does not resend

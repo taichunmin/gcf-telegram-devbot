@@ -1,0 +1,35 @@
+import type { HttpFunction, Request } from '@google-cloud/functions-framework'
+import type { Api, Message, SendMessageParams, Update } from 'node-telegram-bot-api'
+import type { SetOptional, SetRequired, UnionToIntersection } from 'type-fest'
+
+/** Every Update field as optional except `update_id`, so `update?.message` type-checks. */
+export type AnyUpdate = SetRequired<Partial<UnionToIntersection<Update>>, 'update_id'>
+
+/** `sendMessage` params whose `chat_id` may be omitted. */
+export type ReplyMessageParams = SetOptional<SendMessageParams, 'chat_id'>
+
+/** Per-request state, logged under `untrusted` for debugging. */
+interface BaseContext {
+  req: Request
+  res: Parameters<HttpFunction>[1]
+  /** Set once the Bot Token in the path has been validated. */
+  api?: Api
+  /** The Incoming Message: the Update's `edited_message` or `message`, if any. */
+  message?: Message
+  /**
+   * Send a message to the Incoming Message's chat. A string is sent as `text`;
+   * an object without `chat_id` gets the Incoming Message's chat id filled in.
+   * Resolves `undefined` without sending when no chat id can be found.
+   */
+  replyMessage: (params: ReplyMessageParams | string) => Promise<Message | undefined>
+}
+
+/** `BaseContext` plus the fields `T` that an outer middleware adds, e.g. `Context<{ text: string }>`. */
+export type Context<T extends object = Record<never, never>> = BaseContext & T
+
+export class HttpError extends Error {
+  constructor (readonly status: number, message: string) {
+    super(message)
+    this.name = 'HttpError'
+  }
+}

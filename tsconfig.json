@@ -7,6 +7,9 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "noEmit": true,
+    "paths": {
+      "gcf-telegram-devbot/*": ["./src/*"]
+    },
     "resolveJsonModule": true,
     "types": ["node"],
     "useUnknownInCatchVariables": false

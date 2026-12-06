@@ -1,0 +1,99 @@
+name: Node.js CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [ master ]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump GitHub context
+        env:
+          ACTION_CONTEXT: |
+            {
+              "env": ${{ toJSON(env) }},
+              "github": ${{ toJSON(github) }},
+              "inputs": ${{ toJSON(inputs) }},
+              "job": ${{ toJSON(job) }},
+              "runner": ${{ toJSON(runner) }},
+              "steps": ${{ toJSON(steps) }},
+              "vars": ${{ toJSON(vars) }}
+            }
+        run: echo "$ACTION_CONTEXT" | jq .
+      - uses: actions/checkout@v7
+      - name: 安裝 Node.js 與 yarn
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: 'yarn'
+      - name: install, lint, typecheck, test, build
+        run: |
+          set -ex
+          yarn --frozen-lockfile
+          yarn lint:ci
+          yarn typecheck
+          yarn test:ci
+          yarn build
+      - name: Upload build output
+        if: github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-output
+          path: dist/
+          retention-days: 3
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump GitHub context
+        env:
+          ACTION_CONTEXT: |
+            {
+              "env": ${{ toJSON(env) }},
+              "github": ${{ toJSON(github) }},
+              "inputs": ${{ toJSON(inputs) }},
+              "job": ${{ toJSON(job) }},
+              "runner": ${{ toJSON(runner) }},
+              "steps": ${{ toJSON(steps) }},
+              "vars": ${{ toJSON(vars) }}
+            }
+        run: echo "$ACTION_CONTEXT" | jq .
+      - uses: actions/checkout@v7 # package.json for `yarn deploy`
+      - name: 安裝 Node.js 與 yarn
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # upload-artifact strips the dist/ prefix, so download back into dist/
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: build-output
+          path: dist
+      # https://github.com/google-github-actions/auth#setting-up-workload-identity-federation
+      - id: 'auth'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/391399927959/locations/global/workloadIdentityPools/github-actions-taichunmin-pools/providers/github-actions-provider
+          service_account: gcf-telegram-devbot@taichunmin.iam.gserviceaccount.com
+      # https://github.com/google-github-actions/setup-gcloud
+      - name: 設定 Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+      - name: 確認 Google Cloud SDK
+        run: gcloud info
+      - name: 部署到 Google Cloud Functions
+        run: |
+          set -ex
+          ls -la dist
+          yarn deploy

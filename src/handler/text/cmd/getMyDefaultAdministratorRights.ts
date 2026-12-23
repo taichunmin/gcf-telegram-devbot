@@ -1,4 +1,4 @@
-import { createApiQueryCmd } from '../apiQuery'
+import { createApiQueryCmd } from '../helper'
 
 /** https://core.telegram.org/bots/api#getmydefaultadministratorrights */
 export const getMyDefaultAdministratorRightsCmd = createApiQueryCmd('getMyDefaultAdministratorRights', async (api, params) => await api.getMyDefaultAdministratorRights(params))

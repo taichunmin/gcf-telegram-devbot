@@ -1,4 +1,4 @@
-import { createApiQueryCmd } from '../apiQuery'
+import { createApiQueryCmd } from '../helper'
 
 /** https://core.telegram.org/bots/api#getmyshortdescription */
 export const getMyShortDescriptionCmd = createApiQueryCmd('getMyShortDescription', async (api, params) => await api.getMyShortDescription(params))

@@ -1,4 +1,4 @@
-import { createApiQueryCmd } from '../apiQuery'
+import { createApiQueryCmd } from '../helper'
 
 /** https://core.telegram.org/bots/api#getusergifts */
 export const getUserGiftsCmd = createApiQueryCmd('getUserGifts', async (api, params) => await api.getUserGifts(params), ['user_id'])

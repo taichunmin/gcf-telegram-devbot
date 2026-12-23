@@ -1,4 +1,4 @@
-import { createApiQueryCmd } from '../apiQuery'
+import { createApiQueryCmd } from '../helper'
 
 /** https://core.telegram.org/bots/api#getbusinessaccountstarbalance */
 export const getBusinessAccountStarBalanceCmd = createApiQueryCmd('getBusinessAccountStarBalance', async (api, params) => await api.getBusinessAccountStarBalance(params))

@@ -1,5 +1,5 @@
 import { type MiddlewareComposeFn, middlewareCompose } from 'gcf-telegram-devbot/helper'
-import { replyMessageHandler } from './replyMessage'
+import { replyMessageHandler } from './helper'
 import { cmdHandler } from './cmd'
 import { calcHandler } from './calc'
 import { type Context } from 'gcf-telegram-devbot/types'

@@ -250,6 +250,62 @@ describe('main', () => {
     expect(err.data).toEqual({ sendMessage: { params: { text: 'hi' } } })
   })
 
+  test('sends an API Query result that is too long as a JSON file', async () => {
+    const result = { gifts: ['x'.repeat(5000)] }
+    fetchMock.mockImplementationOnce(async () => telegramOk(result))
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: '/getAvailableGifts' } })
+    await main(req, res)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [url, init] = fetchMock.mock.calls[1]
+    expect(String(url)).toBe(`https://api.telegram.org/bot${TOKEN}/sendDocument`)
+    const form = await new Response(init.body, { headers: init.headers }).formData()
+    expect(form.get('chat_id')).toBe('42')
+    expect(form.get('reply_parameters')).toBe(replyTo10)
+    const file = form.get('document') as File
+    expect(file.name).toBe('42_10.json')
+    expect(JSON.parse(await file.text())).toEqual(result)
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  test('sends the error message when Telegram rejects an API Query', async () => {
+    fetchMock.mockImplementationOnce(async () => telegramErr(400, 'Bad Request: chat not found'))
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: '/getChat { chat_id: 1 }' } })
+    await main(req, res)
+    const requests = sentRequests(fetchMock)
+    expect(requests).toHaveLength(2)
+    expect(requests[0]).toEqual({ url: `https://api.telegram.org/bot${TOKEN}/getChat`, body: { chat_id: '1' } })
+    expect(requests[1].body).toEqual({ chat_id: '42', text: 'getChat failed: 400: Bad Request: chat not found', reply_parameters: replyTo10 })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  test('checks the bot username of an addressed Command, calling getMe only once', async () => {
+    const token = '777:own-username-cache'
+    fetchMock.mockImplementation(async url => telegramOk(String(url).endsWith('/getMe') ? { id: 777, username: 'DevBot' } : { message_id: 1 }))
+    const send = async (text: string): Promise<any> => {
+      const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } }, `/${token}`)
+      await main(req, res)
+      expect(res.status).toHaveBeenCalledWith(200)
+    }
+    await send('/version@OtherBot')
+    await send('/version@DevBot')
+    const requests = sentRequests(fetchMock)
+    expect(requests.map(({ url }) => url.split('/').at(-1))).toEqual(['getMe', 'sendMessage', 'sendMessage'])
+    expect(requests[1].body.text).toContain('"text": "/version@OtherBot"')
+    expect(requests[2].body.text).toMatch(/^GITHUB_SHA: /)
+  })
+
+  test('attaches the replyDocument params to the error', async () => {
+    const errorSpy = vi.spyOn(logger, 'error')
+    fetchMock
+      .mockImplementationOnce(async () => telegramOk(['x'.repeat(5000)]))
+      .mockImplementationOnce(async () => telegramErr(403, 'Forbidden: bot was blocked by the user'))
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: '/getAvailableGifts' } })
+    await main(req, res)
+    expect(res.status).toHaveBeenCalledWith(403)
+    const [{ err }] = errorSpy.mock.calls[0] as any
+    expect(err.data).toHaveProperty('replyDocument.params.document')
+  })
+
   test('responds 500 when the request to Telegram fails', async () => {
     fetchMock.mockImplementation(async () => { throw new TypeError('fetch failed') })
     const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: 'hello' } })

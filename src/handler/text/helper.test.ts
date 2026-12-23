@@ -1,7 +1,7 @@
 import { createCtx, createNext } from 'gcf-telegram-devbot/testHelper'
 import { TelegramApiError } from 'node-telegram-bot-api'
 import { describe, expect, test } from 'vitest'
-import { replyMessageHandler } from './replyMessage'
+import { replyMessageHandler } from './helper'
 
 describe('replyMessageHandler', () => {
   test('sends a Custom Reply parsed from JSON5', async () => {

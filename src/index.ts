@@ -3,9 +3,9 @@ import { echoReplyHandler } from 'gcf-telegram-devbot/handler/echoReply'
 import { textMessageHandler } from 'gcf-telegram-devbot/handler/text'
 import { type ComposedMiddleware, middlewareCompose } from 'gcf-telegram-devbot/helper'
 import { logger } from 'gcf-telegram-devbot/logger'
-import { HttpError, type AnyUpdate, type Context } from 'gcf-telegram-devbot/types'
+import { HttpError, type AnyUpdate, type Context, type CtxSendDocumentParams, type CtxSendMessageParams } from 'gcf-telegram-devbot/types'
 import * as _ from 'lodash-es'
-import { Api, TelegramApiError, type SendMessageParams } from 'node-telegram-bot-api'
+import { Api, TelegramApiError, type Message, type ReplyParameters, type SendDocumentParams, type SendMessageParams } from 'node-telegram-bot-api'
 
 const handlers: ComposedMiddleware<Context> = middlewareCompose([
   textMessageHandler,
@@ -24,6 +24,8 @@ export const main: HttpFunction = async (req, res) => {
     ctx.api = new Api(token, { maxRetries: 0 })
     ctx.sendMessage = createCtxSendMessageFn(ctx)
     ctx.replyMessage = createCtxReplyMessageFn(ctx)
+    ctx.replyDocument = createCtxReplyDocumentFn(ctx)
+    ctx.getBotUsername = createCtxGetBotUsernameFn(ctx, token)
 
     // Incoming Message: https://core.telegram.org/bots/api#update
     const update: AnyUpdate | undefined = req.body
@@ -38,50 +40,70 @@ export const main: HttpFunction = async (req, res) => {
   }
 }
 
-function createCtxSendMessageFn (ctx: Context): Context['sendMessage'] {
+function getChatId (ctx: Context, params: { chat_id?: number | string }): number | string | undefined {
+  return params.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
+}
+
+/** Quote the Incoming Message by default, unless the reply goes to another chat. */
+function getReplyParameters (ctx: Context, chatId: number | string): ReplyParameters | undefined {
+  const messageId = ctx.message?.message_id
+  if (_.isNil(messageId) || chatId !== ctx.message?.chat?.id) return undefined
+  return { message_id: messageId, allow_sending_without_reply: true }
+}
+
+/**
+ * Shared by every `ctx` function that sends to a chat: finds the chat id, skips sending when there is none,
+ * and attaches `params` to a thrown error as `data.<name>`. String params become `{ text }`.
+ */
+function createCtxSendFn<P extends { chat_id?: number | string }> (
+  ctx: Context,
+  name: string,
+  send: (api: Api, params: P, chatId: number | string) => Promise<Message | undefined>,
+): (params: P | string) => Promise<Message | undefined> {
   return async params => {
     try {
       if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
 
-      const normalized = _.isString(params) ? { text: params } : params
-      const chatId = normalized.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
+      const normalized = _.isString(params) ? { text: params } as unknown as P : params
+      const chatId = getChatId(ctx, normalized)
       if (_.isNil(chatId)) {
-        logger.warn({ untrusted: { params } }, 'chatId not found, skip sendMessage')
+        logger.warn({ untrusted: { params } }, `chatId not found, skip ${name}`)
         return
       }
-      return await ctx.api.sendMessage({ ...normalized, chat_id: chatId } as SendMessageParams)
+      return await send(ctx.api, normalized, chatId)
     } catch (err) {
-      _.set(err, 'data.sendMessage', { params })
+      _.set(err, ['data', name], { params })
       throw err
     }
   }
 }
 
-function createCtxReplyMessageFn (ctx: Context): Context['replyMessage'] {
-  return async params => {
-    try {
-      if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
+function createCtxSendMessageFn (ctx: Context): Context['sendMessage'] {
+  return createCtxSendFn<CtxSendMessageParams>(ctx, 'sendMessage', async (api, params, chatId) => {
+    return await api.sendMessage({ ...params, chat_id: chatId } as SendMessageParams)
+  })
+}
 
-      const normalized = _.isString(params) ? { text: params } : params
-      const chatId = normalized.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
-      if (_.isNil(chatId)) {
-        logger.warn({ untrusted: { params } }, 'chatId not found, skip replyMessage')
-        return
-      }
-      // Quote the Incoming Message by default, unless the reply goes to another chat
-      const messageId = ctx.message?.message_id
-      const replyParameters = (!_.isNil(messageId) && chatId === ctx.message?.chat?.id)
-        ? { message_id: messageId, allow_sending_without_reply: true }
-        : undefined
-      return await ctx.sendMessage({
-        reply_parameters: replyParameters,
-        ...normalized,
-        chat_id: chatId,
-      })
-    } catch (err) {
-      _.set(err, 'data.replyMessage', { params })
-      throw err
-    }
+function createCtxReplyMessageFn (ctx: Context): Context['replyMessage'] {
+  return createCtxSendFn<CtxSendMessageParams>(ctx, 'replyMessage', async (_api, params, chatId) => {
+    return await ctx.sendMessage({ reply_parameters: getReplyParameters(ctx, chatId), ...params, chat_id: chatId })
+  })
+}
+
+function createCtxReplyDocumentFn (ctx: Context): Context['replyDocument'] {
+  return createCtxSendFn<CtxSendDocumentParams>(ctx, 'replyDocument', async (api, params, chatId) => {
+    return await api.sendDocument({ reply_parameters: getReplyParameters(ctx, chatId), ...params, chat_id: chatId } as SendDocumentParams)
+  })
+}
+
+/** Bot usernames by Bot Token, kept while the instance lives; a renamed bot needs a new instance. */
+const botUsernames = new Map<string, string | undefined>()
+
+function createCtxGetBotUsernameFn (ctx: Context, token: string): Context['getBotUsername'] {
+  return async () => {
+    if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
+    if (!botUsernames.has(token)) botUsernames.set(token, (await ctx.api.getMe()).username)
+    return botUsernames.get(token)
   }
 }
 

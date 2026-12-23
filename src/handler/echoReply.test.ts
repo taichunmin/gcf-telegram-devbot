@@ -34,6 +34,16 @@ describe('echoReplyHandler', () => {
     expect(ctx.replyMessage).toHaveBeenCalledWith(JSON.stringify(body))
   })
 
+  test('sends a JSON file when the compact JSON is too long', async () => {
+    const body = { update_id: 1, message: { message_id: 1, chat: { id: 1 }, text: 'x'.repeat(4096) } }
+    const ctx = createCtx({ req: { body }, message: body.message })
+    await echoReplyHandler(ctx, createNext())
+    expect(ctx.replyMessage).not.toHaveBeenCalled()
+    const [{ document }] = ctx.replyDocument.mock.calls[0]
+    expect(document.meta.filename).toBe('1_1.json')
+    expect(JSON.parse(await document.data.text())).toEqual(body)
+  })
+
   test('passes to next when there is no Incoming Message', async () => {
     const ctx = createCtx({ req: { body: { update_id: 1 } } })
     const next = createNext()

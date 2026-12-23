@@ -8,7 +8,8 @@ describe('replyMessageHandler', () => {
     const ctx = createCtx({ text: "{ text: '*bold*', parse_mode: 'MarkdownV2', chat_id: 7 }" })
     const next = createNext()
     await replyMessageHandler(ctx, next)
-    expect(ctx.replyMessage).toHaveBeenCalledWith({ text: '*bold*', parse_mode: 'MarkdownV2', chat_id: 7 })
+    expect(ctx.sendMessage).toHaveBeenCalledWith({ text: '*bold*', parse_mode: 'MarkdownV2', chat_id: 7 })
+    expect(ctx.replyMessage).not.toHaveBeenCalled()
     expect(next).not.toHaveBeenCalled()
   })
 
@@ -16,24 +17,26 @@ describe('replyMessageHandler', () => {
     const ctx = createCtx({ text: '{ text: 1 }' })
     const next = createNext()
     await replyMessageHandler(ctx, next)
-    expect(ctx.replyMessage).toHaveBeenCalledWith({ text: 1 })
+    expect(ctx.sendMessage).toHaveBeenCalledWith({ text: 1 })
     expect(next).not.toHaveBeenCalled()
   })
 
   test('sends the error message when Telegram rejects the Custom Reply', async () => {
     const ctx = createCtx({ text: "{ text: '' }" })
-    ctx.replyMessage.mockRejectedValueOnce(new TelegramApiError(400, 'Bad Request: message text is empty'))
+    ctx.sendMessage.mockRejectedValueOnce(new TelegramApiError(400, 'Bad Request: message text is empty'))
     const next = createNext()
     await replyMessageHandler(ctx, next)
-    expect(ctx.replyMessage).toHaveBeenLastCalledWith('Custom Reply failed: 400: Bad Request: message text is empty')
+    expect(ctx.sendMessage).toHaveBeenCalledTimes(1)
+    expect(ctx.replyMessage).toHaveBeenCalledExactlyOnceWith('Custom Reply failed: 400: Bad Request: message text is empty')
     expect(next).not.toHaveBeenCalled()
   })
 
   test('rethrows errors that are not from Telegram', async () => {
     const ctx = createCtx({ text: "{ text: 'hi' }" })
-    ctx.replyMessage.mockRejectedValueOnce(new TypeError('fetch failed'))
+    ctx.sendMessage.mockRejectedValueOnce(new TypeError('fetch failed'))
     await expect(replyMessageHandler(ctx, createNext())).rejects.toThrow('fetch failed')
-    expect(ctx.replyMessage).toHaveBeenCalledTimes(1)
+    expect(ctx.sendMessage).toHaveBeenCalledTimes(1)
+    expect(ctx.replyMessage).not.toHaveBeenCalled()
   })
 
   test.each([
@@ -47,6 +50,7 @@ describe('replyMessageHandler', () => {
     const next = createNext()
     await replyMessageHandler(ctx, next)
     expect(next).toHaveBeenCalledTimes(1)
+    expect(ctx.sendMessage).not.toHaveBeenCalled()
     expect(ctx.replyMessage).not.toHaveBeenCalled()
   })
 })

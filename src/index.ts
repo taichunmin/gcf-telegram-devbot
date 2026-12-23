@@ -13,31 +13,7 @@ const handlers: ComposedMiddleware<Context> = middlewareCompose([
 ])
 
 export const main: HttpFunction = async (req, res) => {
-  const ctx: Context = {
-    req,
-    res,
-    replyMessage: async params => {
-      try {
-        if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
-
-        const normalized = _.isString(params) ? { text: params } : params
-        const chatId = normalized.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
-        if (_.isNil(chatId)) {
-          logger.warn({ untrusted: { params } }, 'chatId not found, skip replyMessage')
-          return
-        }
-        // Quote the Incoming Message by default, unless the reply goes to another chat
-        const messageId = ctx.message?.message_id
-        const replyParameters = (!_.isNil(messageId) && chatId === ctx.message?.chat?.id)
-          ? { message_id: messageId, allow_sending_without_reply: true }
-          : undefined
-        return await ctx.api.sendMessage({ reply_parameters: replyParameters, ...normalized, chat_id: chatId } as SendMessageParams)
-      } catch (err) {
-        _.set(err, 'data.replyMessage', { params })
-        throw err
-      }
-    },
-  }
+  const ctx = { req, res } as Context
   try {
     // Bot Token is carried in the webhook URL path
     const token = req.path.substring(1)
@@ -46,6 +22,8 @@ export const main: HttpFunction = async (req, res) => {
 
     // init api client
     ctx.api = new Api(token, { maxRetries: 0 })
+    ctx.sendMessage = createCtxSendMessageFn(ctx)
+    ctx.replyMessage = createCtxReplyMessageFn(ctx)
 
     // Incoming Message: https://core.telegram.org/bots/api#update
     const update: AnyUpdate | undefined = req.body
@@ -57,6 +35,53 @@ export const main: HttpFunction = async (req, res) => {
   } catch (err) {
     logger.error({ err }, err.message)
     res.status(getStatus(err)).send(err.message)
+  }
+}
+
+function createCtxSendMessageFn (ctx: Context): Context['sendMessage'] {
+  return async params => {
+    try {
+      if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
+
+      const normalized = _.isString(params) ? { text: params } : params
+      const chatId = normalized.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
+      if (_.isNil(chatId)) {
+        logger.warn({ untrusted: { params } }, 'chatId not found, skip sendMessage')
+        return
+      }
+      return await ctx.api.sendMessage({ ...normalized, chat_id: chatId } as SendMessageParams)
+    } catch (err) {
+      _.set(err, 'data.sendMessage', { params })
+      throw err
+    }
+  }
+}
+
+function createCtxReplyMessageFn (ctx: Context): Context['replyMessage'] {
+  return async params => {
+    try {
+      if (_.isNil(ctx.api)) throw new HttpError(500, 'API client not initialized')
+
+      const normalized = _.isString(params) ? { text: params } : params
+      const chatId = normalized.chat_id ?? ctx.message?.migrate_to_chat_id ?? ctx.message?.chat?.id
+      if (_.isNil(chatId)) {
+        logger.warn({ untrusted: { params } }, 'chatId not found, skip replyMessage')
+        return
+      }
+      // Quote the Incoming Message by default, unless the reply goes to another chat
+      const messageId = ctx.message?.message_id
+      const replyParameters = (!_.isNil(messageId) && chatId === ctx.message?.chat?.id)
+        ? { message_id: messageId, allow_sending_without_reply: true }
+        : undefined
+      return await ctx.sendMessage({
+        reply_parameters: replyParameters,
+        ...normalized,
+        chat_id: chatId,
+      })
+    } catch (err) {
+      _.set(err, 'data.replyMessage', { params })
+      throw err
+    }
   }
 }
 

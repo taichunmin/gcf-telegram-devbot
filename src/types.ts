@@ -6,7 +6,7 @@ import type { SetOptional, SetRequired, UnionToIntersection } from 'type-fest'
 export type AnyUpdate = SetRequired<Partial<UnionToIntersection<Update>>, 'update_id'>
 
 /** `sendMessage` params whose `chat_id` may be omitted. */
-export type ReplyMessageParams = SetOptional<SendMessageParams, 'chat_id'>
+export type CtxSendMessageParams = SetOptional<SendMessageParams, 'chat_id'>
 
 /** Per-request state, logged under `untrusted` for debugging. */
 interface BaseContext {
@@ -21,7 +21,12 @@ interface BaseContext {
    * an object without `chat_id` gets the Incoming Message's chat id filled in.
    * Resolves `undefined` without sending when no chat id can be found.
    */
-  replyMessage: (params: ReplyMessageParams | string) => Promise<Message | undefined>
+  sendMessage: (params: CtxSendMessageParams | string) => Promise<Message | undefined>
+  /**
+   * Like `sendMessage`, but quotes the Incoming Message by default.
+   * No quote is added when the message goes to another chat, and a given `reply_parameters` is kept.
+   */
+  replyMessage: (params: CtxSendMessageParams | string) => Promise<Message | undefined>
 }
 
 /** `BaseContext` plus the fields `T` that an outer middleware adds, e.g. `Context<{ text: string }>`. */

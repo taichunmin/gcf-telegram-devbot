@@ -78,7 +78,7 @@ describe('main', () => {
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
-  test('sends a Custom Reply when the text is a JSON5 object with text', async () => {
+  test('sends a Custom Reply without quoting the Incoming Message', async () => {
     const text = "{ text: '*bold*', parse_mode: 'MarkdownV2', reply_markup: { inline_keyboard: [[{ text: 'A', callback_data: 'a' }]] } }"
     const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
     await main(req, res)
@@ -86,7 +86,6 @@ describe('main', () => {
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
       body: {
         chat_id: '42',
-        reply_parameters: replyTo10,
         text: '*bold*',
         parse_mode: 'MarkdownV2',
         reply_markup: JSON.stringify({ inline_keyboard: [[{ text: 'A', callback_data: 'a' }]] }),
@@ -150,6 +149,38 @@ describe('main', () => {
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
+  test('sends a Custom Reply to migrate_to_chat_id when present', async () => {
+    const message = { message_id: 10, chat, migrate_to_chat_id: -100123, text: "{ text: 'hi' }" }
+    const { req, res } = createReqRes({ update_id: 1, message })
+    await main(req, res)
+    expect(sentRequests(fetchMock)).toEqual([{
+      url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
+      body: { chat_id: '-100123', text: 'hi' },
+    }])
+  })
+
+  test('fills in the chat id when a Custom Reply has a null chat_id', async () => {
+    const text = "{ text: 'hi', chat_id: null }"
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
+    await main(req, res)
+    expect(sentRequests(fetchMock)).toEqual([{
+      url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
+      body: { chat_id: '42', text: 'hi' },
+    }])
+  })
+
+  test.each(['1.5', '{}'])('sends the error message when Telegram rejects chat_id %s', async chatId => {
+    fetchMock.mockImplementationOnce(async () => telegramErr(400, 'Bad Request: chat not found'))
+    const text = `{ text: 'hi', chat_id: ${chatId} }`
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
+    await main(req, res)
+    const requests = sentRequests(fetchMock)
+    expect(requests).toHaveLength(2)
+    expect(requests[0].body).toEqual({ chat_id: chatId, text: 'hi' })
+    expect(requests[1].body).toEqual({ chat_id: '42', text: 'Custom Reply failed: 400: Bad Request: chat not found', reply_parameters: replyTo10 })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
   test('keeps the reply_parameters given by a Custom Reply', async () => {
     const text = "{ text: 'hi', reply_parameters: { message_id: 7 } }"
     const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
@@ -170,8 +201,11 @@ describe('main', () => {
     }])
   })
 
-  test('responds 200 without replying when the Incoming Message has no chat', async () => {
-    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, text: 'hello' } })
+  test.each([
+    ['an Echo Reply', 'hello'],
+    ['a Custom Reply', "{ text: 'hi' }"],
+  ])('responds 200 without sending %s when the Incoming Message has no chat', async (_name, text) => {
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, text } })
     await main(req, res)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(res.status).toHaveBeenCalledWith(200)
@@ -191,7 +225,7 @@ describe('main', () => {
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
-  test('attaches the replyMessage params to the error', async () => {
+  test('attaches the replyMessage and sendMessage params to the error', async () => {
     const errorSpy = vi.spyOn(logger, 'error')
     fetchMock.mockImplementation(async () => telegramErr(400, 'Bad Request: message is too long'))
     const body = { update_id: 1, message: { message_id: 10, chat, text: 'hello' } }
@@ -199,7 +233,21 @@ describe('main', () => {
     await main(req, res)
     expect(res.status).toHaveBeenCalledWith(400)
     const [{ err }] = errorSpy.mock.calls[0] as any
-    expect(err.data).toEqual({ replyMessage: { params: echoReply(body) } })
+    expect(err.data).toEqual({
+      replyMessage: { params: echoReply(body) },
+      sendMessage: { params: { ...echoReply(body), chat_id: 42, reply_parameters: JSON.parse(replyTo10) } },
+    })
+  })
+
+  test('attaches only the sendMessage params when a Custom Reply fails', async () => {
+    const errorSpy = vi.spyOn(logger, 'error')
+    fetchMock.mockImplementation(async () => { throw new TypeError('fetch failed') })
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: "{ text: 'hi' }" } })
+    await main(req, res)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(res.status).toHaveBeenCalledWith(500)
+    const [{ err }] = errorSpy.mock.calls[0] as any
+    expect(err.data).toEqual({ sendMessage: { params: { text: 'hi' } } })
   })
 
   test('responds 500 when the request to Telegram fails', async () => {

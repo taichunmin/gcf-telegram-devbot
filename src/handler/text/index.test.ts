@@ -18,7 +18,7 @@ describe('textMessageHandler', () => {
     const ctx = createCtx({ message: { message_id: 1, chat: { id: 1 }, text: "{ text: 'hi' }" } })
     const next = createNext()
     await textMessageHandler(ctx, next)
-    expect(ctx.replyMessage).toHaveBeenCalledWith({ text: 'hi' })
+    expect(ctx.sendMessage).toHaveBeenCalledWith({ text: 'hi' })
     expect(next).not.toHaveBeenCalled()
   })
 

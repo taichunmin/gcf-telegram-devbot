@@ -1,6 +1,6 @@
 # Telegram DevBot
 
-A webhook endpoint that lets Telegram bot developers inspect raw Updates, try out `sendMessage` payloads and run read-only Bot API methods by chatting with their own bot.
+A webhook endpoint that lets Telegram bot developers inspect raw Updates, try out `sendMessage` and `sendRichMessage` payloads and run read-only Bot API methods by chatting with their own bot.
 
 ## Language
 
@@ -15,11 +15,14 @@ The JSON object Telegram POSTs to the webhook (Telegram's own term).
 The message taken from an Update's `edited_message` or `message` field; other Update kinds have none.
 
 **Echo Reply**:
-A reply whose text is the whole Update serialized as JSON in a collapsed (expandable blockquote) code block, sent back to the Incoming Message's chat. An Update too long for a message is sent as a JSON file instead.
+A reply whose text is the whole Update serialized as JSON in a collapsed (expandable blockquote) code block, sent back to the Incoming Message's chat. An Update too long for a message is sent as a Rich Message with the same look, or as a JSON file when a Rich Message cannot hold it or Telegram rejects it.
 
 **Custom Reply**:
-A reply built from an Incoming Message whose text parses as JSON5 into an object with a `text` field; that object is used as the `sendMessage` parameters.
+A reply built from an Incoming Message whose text parses as JSON5 into an object with either a `text` or a `rich_message` field; that object is used as the `sendMessage` or `sendRichMessage` parameters respectively. An object with both fields is answered with an error message.
 _Avoid_: JSON reply, command
+
+**Rich Message**:
+A message sent with `sendRichMessage`, built from structured blocks and allowed to be longer than an ordinary message (Telegram's own term).
 
 **Command**:
 An Incoming Message whose text starts with `/name` (optionally `/name@BotName`) followed by arguments. Names are case-insensitive, and only registered ones not addressed to another bot are handled; the registry is `cmds` in `src/handler/text/cmd/index.ts`, one file per Command in that folder.

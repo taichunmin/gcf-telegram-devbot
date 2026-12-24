@@ -31,6 +31,32 @@ describe('sendMessageFromJson5Handler', () => {
     expect(next).not.toHaveBeenCalled()
   })
 
+  test('sends a Custom Reply with rich_message as a Rich Message', async () => {
+    const ctx = createCtx({ text: "{ rich_message: { markdown: '# hi' }, chat_id: 7 }" })
+    const next = createNext()
+    await sendMessageFromJson5Handler(ctx, next)
+    expect(ctx.sendRichMessage).toHaveBeenCalledExactlyOnceWith({ rich_message: { markdown: '# hi' }, chat_id: 7 })
+    expect(ctx.sendMessage).not.toHaveBeenCalled()
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  test('sends the error message when Telegram rejects the Rich Message', async () => {
+    const ctx = createCtx({ text: '{ rich_message: {} }' })
+    ctx.sendRichMessage.mockRejectedValueOnce(new TelegramApiError(400, 'Bad Request: rich message is empty'))
+    await sendMessageFromJson5Handler(ctx, createNext())
+    expect(ctx.replyMessage).toHaveBeenCalledExactlyOnceWith('Custom Reply failed: 400: Bad Request: rich message is empty')
+  })
+
+  test('sends an error message when both text and rich_message are given', async () => {
+    const ctx = createCtx({ text: "{ text: 'hi', rich_message: { markdown: 'hi' } }" })
+    const next = createNext()
+    await sendMessageFromJson5Handler(ctx, next)
+    expect(ctx.replyMessage).toHaveBeenCalledExactlyOnceWith('Custom Reply failed: use either text or rich_message, not both')
+    expect(ctx.sendMessage).not.toHaveBeenCalled()
+    expect(ctx.sendRichMessage).not.toHaveBeenCalled()
+    expect(next).not.toHaveBeenCalled()
+  })
+
   test('rethrows errors that are not from Telegram', async () => {
     const ctx = createCtx({ text: "{ text: 'hi' }" })
     ctx.sendMessage.mockRejectedValueOnce(new TypeError('fetch failed'))
@@ -42,6 +68,7 @@ describe('sendMessageFromJson5Handler', () => {
   test.each([
     ['plain text', 'hello'],
     ['JSON5 object without text', '{ foo: 1 }'],
+    ['rich message content without rich_message', "{ markdown: '# hi' }"],
     ['JSON5 string', "'hello'"],
     ['JSON5 array', "[{ text: 'a' }]"],
     ['JSON5 null', 'null'],

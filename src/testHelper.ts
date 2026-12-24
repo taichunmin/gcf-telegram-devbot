@@ -1,10 +1,12 @@
 import { vi } from 'vitest'
 
-/** A handler ctx whose `sendMessage`, `replyMessage`, `replyDocument` and `getBotUsername` (`DevBot`) are mocks; `fields` are merged in. */
+/** A handler ctx whose `send*`, `reply*` and `getBotUsername` (`DevBot`) are mocks; `fields` are merged in. */
 export function createCtx (fields: Record<string, unknown> = {}): any {
   return {
     sendMessage: vi.fn(async () => ({})),
+    sendRichMessage: vi.fn(async () => ({})),
     replyMessage: vi.fn(async () => ({})),
+    replyRichMessage: vi.fn(async () => ({})),
     replyDocument: vi.fn(async () => ({})),
     getBotUsername: vi.fn(async () => 'DevBot'),
     ...fields,

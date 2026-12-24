@@ -3,9 +3,9 @@ import { echoReplyHandler } from 'gcf-telegram-devbot/handler/echoReply'
 import { textMessageHandler } from 'gcf-telegram-devbot/handler/text'
 import { type ComposedMiddleware, middlewareCompose } from 'gcf-telegram-devbot/helper'
 import { logger } from 'gcf-telegram-devbot/logger'
-import { HttpError, type AnyUpdate, type Context, type CtxSendDocumentParams, type CtxSendMessageParams } from 'gcf-telegram-devbot/types'
+import { HttpError, type AnyUpdate, type Context, type CtxSendDocumentParams, type CtxSendMessageParams, type CtxSendRichMessageParams } from 'gcf-telegram-devbot/types'
 import * as _ from 'lodash-es'
-import { Api, TelegramApiError, type Message, type ReplyParameters, type SendDocumentParams, type SendMessageParams } from 'node-telegram-bot-api'
+import { Api, TelegramApiError, type Message, type ReplyParameters, type SendDocumentParams, type SendMessageParams, type SendRichMessageParams } from 'node-telegram-bot-api'
 
 const handlers: ComposedMiddleware<Context> = middlewareCompose([
   textMessageHandler,
@@ -23,7 +23,9 @@ export const main: HttpFunction = async (req, res) => {
     // init api client
     ctx.api = new Api(token, { maxRetries: 0 })
     ctx.sendMessage = createCtxSendMessageFn(ctx)
+    ctx.sendRichMessage = createCtxSendRichMessageFn(ctx)
     ctx.replyMessage = createCtxReplyMessageFn(ctx)
+    ctx.replyRichMessage = createCtxReplyRichMessageFn(ctx)
     ctx.replyDocument = createCtxReplyDocumentFn(ctx)
     ctx.getBotUsername = createCtxGetBotUsernameFn(ctx, token)
 
@@ -84,9 +86,21 @@ function createCtxSendMessageFn (ctx: Context): Context['sendMessage'] {
   })
 }
 
+function createCtxSendRichMessageFn (ctx: Context): Context['sendRichMessage'] {
+  return createCtxSendFn<CtxSendRichMessageParams>(ctx, 'sendRichMessage', async (api, params, chatId) => {
+    return await api.sendRichMessage({ ...params, chat_id: chatId } as SendRichMessageParams)
+  })
+}
+
 function createCtxReplyMessageFn (ctx: Context): Context['replyMessage'] {
   return createCtxSendFn<CtxSendMessageParams>(ctx, 'replyMessage', async (_api, params, chatId) => {
     return await ctx.sendMessage({ reply_parameters: getReplyParameters(ctx, chatId), ...params, chat_id: chatId })
+  })
+}
+
+function createCtxReplyRichMessageFn (ctx: Context): Context['replyRichMessage'] {
+  return createCtxSendFn<CtxSendRichMessageParams>(ctx, 'replyRichMessage', async (_api, params, chatId) => {
+    return await ctx.sendRichMessage({ reply_parameters: getReplyParameters(ctx, chatId), ...params, chat_id: chatId })
   })
 }
 

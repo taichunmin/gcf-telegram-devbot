@@ -71,18 +71,19 @@ describe('createApiQueryCmd', () => {
     await expect(createApiQueryCmd('getChat', vi.fn())(createCtx({ cmdText: '' }), createNext())).rejects.toThrow('API client not initialized')
   })
 
-  test('falls back to compact JSON, then to a JSON file, as the result gets longer', async () => {
-    const compact = Array.from({ length: 1500 }, () => 1) // 3001 chars compact, more than 4096 indented
+  test('falls back to a Rich Message, then to a JSON file, as the result gets longer', async () => {
     const ctx = createCtx({ api: {}, message, cmdText: '' })
-    await createApiQueryCmd('getChat', async () => compact)(ctx, createNext())
-    expect(ctx.replyMessage).toHaveBeenCalledExactlyOnceWith(JSON.stringify(compact))
+    await createApiQueryCmd('getChat', async () => 'x'.repeat(4095))(ctx, createNext())
+    expect(ctx.replyRichMessage).toHaveBeenCalledTimes(1)
+    expect(ctx.replyMessage).not.toHaveBeenCalled()
     expect(ctx.replyDocument).not.toHaveBeenCalled()
 
     const long = createCtx({ api: {}, message, cmdText: '' })
-    await createApiQueryCmd('getChat', async () => 'x'.repeat(4095))(long, createNext())
+    await createApiQueryCmd('getChat', async () => 'x'.repeat(32767))(long, createNext())
     expect(long.replyMessage).not.toHaveBeenCalled()
+    expect(long.replyRichMessage).not.toHaveBeenCalled()
     const [{ document }] = long.replyDocument.mock.calls[0]
     expect(document.meta.filename).toBe('42_1.json')
-    expect(await document.data.text()).toBe(JSON.stringify('x'.repeat(4095)))
+    expect(await document.data.text()).toBe(JSON.stringify('x'.repeat(32767)))
   })
 })

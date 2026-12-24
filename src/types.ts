@@ -1,5 +1,5 @@
 import type { HttpFunction, Request } from '@google-cloud/functions-framework'
-import type { Api, Message, SendDocumentParams, SendMessageParams, Update } from 'node-telegram-bot-api'
+import type { Api, Message, SendDocumentParams, SendMessageParams, SendRichMessageParams, Update } from 'node-telegram-bot-api'
 import type { SetOptional, SetRequired, UnionToIntersection } from 'type-fest'
 
 /** Every Update field as optional except `update_id`, so `update?.message` type-checks. */
@@ -7,6 +7,9 @@ export type AnyUpdate = SetRequired<Partial<UnionToIntersection<Update>>, 'updat
 
 /** `sendMessage` params whose `chat_id` may be omitted. */
 export type CtxSendMessageParams = SetOptional<SendMessageParams, 'chat_id'>
+
+/** `sendRichMessage` params whose `chat_id` may be omitted. */
+export type CtxSendRichMessageParams = SetOptional<SendRichMessageParams, 'chat_id'>
 
 /** `sendDocument` params whose `chat_id` may be omitted. */
 export type CtxSendDocumentParams = SetOptional<SendDocumentParams, 'chat_id'>
@@ -25,11 +28,15 @@ interface BaseContext {
    * Resolves `undefined` without sending when no chat id can be found.
    */
   sendMessage: (params: CtxSendMessageParams | string) => Promise<Message | undefined>
+  /** Like `sendMessage`, but sends a rich message. */
+  sendRichMessage: (params: CtxSendRichMessageParams) => Promise<Message | undefined>
   /**
    * Like `sendMessage`, but quotes the Incoming Message by default.
    * No quote is added when the message goes to another chat, and a given `reply_parameters` is kept.
    */
   replyMessage: (params: CtxSendMessageParams | string) => Promise<Message | undefined>
+  /** Like `replyMessage`, but sends a rich message. */
+  replyRichMessage: (params: CtxSendRichMessageParams) => Promise<Message | undefined>
   /** Like `replyMessage`, but sends a file. */
   replyDocument: (params: CtxSendDocumentParams) => Promise<Message | undefined>
   /** This bot's username without `@`; calls `getMe` the first time and caches the answer. */

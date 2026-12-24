@@ -251,7 +251,7 @@ describe('main', () => {
   })
 
   test('sends an API Query result that is too long as a JSON file', async () => {
-    const result = { gifts: ['x'.repeat(5000)] }
+    const result = { gifts: ['x'.repeat(40000)] }
     fetchMock.mockImplementationOnce(async () => telegramOk(result))
     const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: '/getAvailableGifts' } })
     await main(req, res)
@@ -264,6 +264,30 @@ describe('main', () => {
     const file = form.get('document') as File
     expect(file.name).toBe('42_10.json')
     expect(JSON.parse(await file.text())).toEqual(result)
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  test('sends an API Query result that is too long for a message as a Rich Message', async () => {
+    const result = { gifts: ['x'.repeat(5000)] }
+    fetchMock.mockImplementationOnce(async () => telegramOk(result))
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: '/getAvailableGifts' } })
+    await main(req, res)
+    const requests = sentRequests(fetchMock)
+    expect(requests).toHaveLength(2)
+    expect(requests[1].url).toBe(`https://api.telegram.org/bot${TOKEN}/sendRichMessage`)
+    expect(requests[1].body).toEqual({ chat_id: '42', reply_parameters: replyTo10, rich_message: expect.any(String) })
+    expect(JSON.parse(requests[1].body.rich_message).blocks[0].blocks[0].text).toBe(JSON.stringify(result, null, 2))
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  test('sends a Custom Reply as a Rich Message', async () => {
+    const text = "{ rich_message: { markdown: '# hi' } }"
+    const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text } })
+    await main(req, res)
+    expect(sentRequests(fetchMock)).toEqual([{
+      url: `https://api.telegram.org/bot${TOKEN}/sendRichMessage`,
+      body: { chat_id: '42', rich_message: JSON.stringify({ markdown: '# hi' }) },
+    }])
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
@@ -297,7 +321,7 @@ describe('main', () => {
   test('attaches the replyDocument params to the error', async () => {
     const errorSpy = vi.spyOn(logger, 'error')
     fetchMock
-      .mockImplementationOnce(async () => telegramOk(['x'.repeat(5000)]))
+      .mockImplementationOnce(async () => telegramOk(['x'.repeat(40000)]))
       .mockImplementationOnce(async () => telegramErr(403, 'Forbidden: bot was blocked by the user'))
     const { req, res } = createReqRes({ update_id: 1, message: { message_id: 10, chat, text: '/getAvailableGifts' } })
     await main(req, res)
